@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق حضور وغياب الشباب</title>
+    
+    <!-- PWA Tags -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6d28d9">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.19.1/umd/index.min.js"></script>
+
+    <style>
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1a202c; }
+        ::-webkit-scrollbar-thumb { background: #4a5568; border-radius: 10px; }
+        .active-tab { background-color: #6d28d9; color: #ffffff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); transform: translateY(-2px); }
+        .tab-button { transition: all 0.3s ease-in-out; }
+        .modal { transition: opacity 0.3s ease, visibility 0.3s ease; }
+        .modal-content { transition: transform 0.3s ease; }
+        #qr-video { width: 100% !important; height: auto !important; border-radius: 8px; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4 flex flex-col items-center font-sans">
+
+    <div id="loading-screen" class="fixed inset-0 bg-gray-900 z-50 flex flex-col justify-center items-center"><div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-purple-500"></div><p id="loading-text" class="mt-4 text-lg text-gray-400">جاري التحميل...</p></div>
+
+    <div class="w-full max-w-4xl bg-gray-800 rounded-xl shadow-2xl p-6 relative">
+        <div class="text-center mb-6"><h1 class="text-3xl font-bold text-yellow-400 mb-2">تطبيق حضور وغياب الشباب</h1><p id="user-id-display" class="text-xs text-gray-500 break-all">البيانات محفوظة على هذا المتصفح فقط</p></div>
+
+        <div class="flex flex-wrap justify-around bg-gray-700 p-1.5 rounded-lg mb-6 shadow-inner">
+            <button id="tab-manage-youth" class="tab-button flex-1 py-2 px-4 text-center rounded-md font-semibold min-w-[100px]">الإدارة</button>
+            <button id="tab-record-attendance" class="tab-button flex-1 py-2 px-4 text-center rounded-md font-semibold min-w-[100px]">الحضور</button>
+            <button id="tab-reports" class="tab-button flex-1 py-2 px-4 text-center rounded-md font-semibold min-w-[100px]">التقارير</button>
+            <button id="tab-birthdays" class="tab-button flex-1 py-2 px-4 text-center rounded-md font-semibold min-w-[100px]">أعياد الميلاد</button>
+            <button id="tab-full-list" class="tab-button flex-1 py-2 px-4 text-center rounded-md font-semibold min-w-[100px]">قائمة البيانات</button>
+        </div>
+
+        <div id="sections-container" class="min-h-[450px]">
+            <!-- Manage Youth Section -->
+            <div id="manage-youth-section" class="w-full">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 text-center">
+                    <div class="bg-gray-700 p-4 rounded-lg"><h3 class="text-lg text-gray-400">إجمالي الشباب</h3><p id="stats-total-youth" class="text-2xl font-bold">0</p></div>
+                    <div class="bg-gray-700 p-4 rounded-lg"><h3 class="text-lg text-gray-400">الحضور اليوم</h3><p id="stats-present-today" class="text-2xl font-bold text-green-400">0</p></div>
+                    <div class="bg-gray-700 p-4 rounded-lg"><h3 class="text-lg text-gray-400">أعياد ميلاد الشهر</h3><p id="stats-upcoming-birthdays" class="text-2xl font-bold text-yellow-400">0</p></div>
+                </div>
+                <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+                    <h2 class="text-2xl font-bold">قائمة الشباب</h2>
+                    <div class="flex gap-2">
+                        <button id="export-data-btn" class="bg-blue-600 text-white py-2 px-4 rounded-xl flex items-center"><i class="fas fa-file-export mr-2"></i> تصدير</button>
+                        <input type="file" id="import-data-file" accept=".json" class="hidden">
+                        <button id="import-data-btn" class="bg-purple-600 text-white py-2 px-4 rounded-xl flex items-center"><i class="fas fa-file-import mr-2"></i> استيراد</button>
+                        <button id="add-youth-button" class="bg-green-500 text-white py-2 px-4 rounded-xl flex items-center"><i class="fas fa-plus mr-2"></i> إضافة</button>
+                    </div>
+                </div>
+                 <div class="flex flex-col md:flex-row gap-4 mb-4">
+                    <input type="text" id="search-youth-input" placeholder="ابحث بالاسم..." class="flex-grow p-2 rounded-lg bg-gray-700">
+                    <select id="group-filter-manage" class="p-2 rounded-lg bg-gray-700"><option value="all">كل المجموعات</option></select>
+                </div>
+                <div class="flex justify-center space-x-2 mb-4">
+                    <button id="show-visited-button" class="flex-1 bg-green-700 text-white py-2 px-4 rounded-lg hover:bg-green-600">عرض من تمت زيارتهم</button>
+                    <button id="show-unvisited-button" class="flex-1 bg-yellow-700 text-white py-2 px-4 rounded-lg hover:bg-yellow-600">عرض من لم تتم زيارتهم</button>
+                </div>
+                <ul id="youth-list" class="max-h-80 overflow-y-auto divide-y divide-gray-700 rounded-lg border border-gray-700"></ul>
+            </div>
+
+            <!-- Record Attendance Section -->
+            <div id="record-attendance-section" class="w-full hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center">تسجيل الحضور اليومي</h2>
+                <div class="flex justify-center space-x-4 mb-4">
+                    <button id="toggle-list-view" class="flex-1 bg-purple-500 py-2 px-4 rounded-lg">عرض القائمة</button>
+                    <button id="toggle-scanner-view" class="flex-1 bg-teal-500 py-2 px-4 rounded-lg">مسح الباركود</button>
+                </div>
+                <div id="manual-attendance-view">
+                    <div class="mb-4"><label for="attendance-date-picker" class="block mb-2">اختر التاريخ:</label><input type="date" id="attendance-date-picker" class="w-full p-2 rounded-lg bg-gray-700"></div>
+                    <select id="group-filter-attendance" class="w-full p-2 rounded-lg bg-gray-700 mb-4"><option value="all">كل المجموعات</option></select>
+                    <div id="attendance-summary" class="text-center mb-4 text-xl font-bold text-yellow-400"></div>
+                    <ul id="attendance-list" class="space-y-3 max-h-80 overflow-y-auto pr-2"></ul>
+                </div>
+                <div id="qr-scanner-view" class="hidden text-center">
+                    <div class="w-full max-w-sm mx-auto bg-gray-700 p-4 rounded-xl mb-4"><video id="qr-video" class="w-full h-auto rounded-lg"></video></div>
+                    <p id="qr-status" class="text-lg text-gray-400 mb-2">انتظر...</p>
+                    <button id="stop-qr-scanner-button" class="bg-red-500 py-2 px-4 rounded-lg hidden">إيقاف</button>
+                </div>
+            </div>
+
+            <!-- Reports Section -->
+            <div id="reports-section" class="w-full hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center">تقرير الحضور</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 p-4 bg-gray-700 rounded-lg">
+                    <div><label for="report-start-date">من:</label><input type="date" id="report-start-date" class="w-full p-2 rounded-lg bg-gray-600"></div>
+                    <div><label for="report-end-date">إلى:</label><input type="date" id="report-end-date" class="w-full p-2 rounded-lg bg-gray-600"></div>
+                </div>
+                <div class="flex justify-center gap-4 mb-4">
+                    <button id="generate-report-btn" class="bg-purple-600 py-2 px-6 rounded-xl">عرض التقرير</button>
+                    <button id="export-csv-btn" class="bg-blue-600 py-2 px-6 rounded-xl hidden"><i class="fas fa-file-csv mr-2"></i> تصدير</button>
+                </div>
+                <div id="report-results" class="max-h-96 overflow-y-auto"></div>
+            </div>
+
+            <!-- Birthdays Section -->
+            <div id="birthdays-section" class="w-full hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center">أعياد ميلاد هذا الشهر</h2>
+                <button id="whatsapp-reminder-button" class="w-full bg-green-600 text-white py-3 px-4 rounded-xl mb-4"><i class="fab fa-whatsapp mr-2"></i> إرسال تذكير عام بالاجتماع</button>
+                <ul id="birthdays-list" class="space-y-3"></ul>
+            </div>
+            
+            <!-- Full List Section -->
+            <div id="full-list-section" class="w-full hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center">قائمة بيانات الشباب الكاملة</h2>
+                <div id="full-youth-list-container" class="max-h-[600px] overflow-y-auto space-y-4">
+                    <!-- Content will be generated by JS -->
+                </div>
+            </div>
+
+            <!-- Member Details Section -->
+            <div id="member-details-section" class="w-full hidden">
+                <button id="back-to-manage" class="mb-4 bg-gray-600 py-2 px-4 rounded-xl"><i class="fas fa-arrow-right ml-2"></i> العودة</button>
+                <h2 id="member-details-name" class="text-3xl font-bold mb-4 text-center text-yellow-300"></h2>
+                <div class="bg-gray-700 p-6 rounded-xl shadow-inner mb-6">
+                    <h3 class="text-xl font-semibold mb-4 text-purple-300">بيانات شخصية</h3>
+                    <div class="flex items-center space-x-4 mb-4">
+                        <img id="member-image" class="w-24 h-24 rounded-full object-cover border-2 border-purple-500" alt="صورة الشاب">
+                        <div class="flex-1">
+                            <p id="member-details-group" class="text-lg mb-2"><i class="fas fa-users w-6"></i></p>
+                            <p id="member-details-address" class="text-lg mb-2"><i class="fas fa-map-marker-alt w-6"></i></p>
+                            <p id="member-details-birthday" class="text-lg mb-2"><i class="fas fa-birthday-cake w-6"></i></p>
+                            <p id="member-details-phone" class="text-lg"><i class="fas fa-phone w-6"></i></p>
+                        </div>
+                    </div>
+                     <div class="mt-4 text-center"><p class="text-gray-400 mb-2">باركود الشاب</p><svg id="member-barcode" class="w-full max-w-xs h-auto mx-auto bg-white p-2 rounded-lg"></svg></div>
+                </div>
+                <div class="bg-gray-700 p-6 rounded-xl shadow-inner mb-6"><h3 class="text-xl font-semibold mb-2 text-purple-300">إحصائيات المتابعة</h3>
+                    <div id="stats-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4"></div>
+                </div>
+                <div class="bg-gray-700 p-6 rounded-xl shadow-inner mb-6">
+                    <h3 class="text-xl font-semibold mb-2 text-purple-300">المواهب والمشاكل</h3>
+                     <p><b>المواهب:</b> <span id="member-details-talents"></span></p>
+                     <p><b>المشاكل:</b> <span id="member-details-problems"></span></p>
+                </div>
+                <div class="bg-gray-700 p-6 rounded-xl shadow-inner"><h3 class="text-xl font-semibold mb-2 text-purple-300">سجل الحضور والمتابعة</h3><ul id="member-attendance-history" class="space-y-3 max-h-60 overflow-y-auto pr-2"></ul></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- All Modals -->
+    <div id="youth-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center z-40 invisible opacity-0">
+        <div class="modal-content bg-gray-800 p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+             <form id="youth-form" autocomplete="off">
+                <h2 id="modal-title" class="text-2xl font-bold mb-6 text-center">إضافة شاب</h2><input type="hidden" id="youth-id">
+                <div class="mb-2"><label>الاسم:</label><input type="text" id="youth-name" class="w-full p-2 rounded-lg bg-gray-700" required></div>
+                <div class="mb-2"><label>المجموعة:</label><input type="text" id="youth-group" class="w-full p-2 rounded-lg bg-gray-700" placeholder="إعدادي، ثانوي..."></div>
+                <div class="mb-2"><label>تاريخ الميلاد:</label><input type="date" id="youth-birthday" class="w-full p-2 rounded-lg bg-gray-700"></div>
+                <div class="mb-2"><label>العنوان:</label><input type="text" id="youth-address" class="w-full p-2 rounded-lg bg-gray-700"></div>
+                <div class="mb-2"><label>رقم الهاتف:</label><input type="tel" id="youth-phone" class="w-full p-2 rounded-lg bg-gray-700" placeholder="201234567890"></div>
+                <div class="mb-2"><label>المواهب:</label><textarea id="youth-talents" class="w-full p-2 rounded-lg bg-gray-700"></textarea></div>
+                <div class="mb-2"><label>المشاكل:</label><textarea id="youth-problems" class="w-full p-2 rounded-lg bg-gray-700"></textarea></div>
+                <div class="mb-4"><label>الصورة:</label><input type="file" id="youth-image" accept="image/*" class="w-full p-2 rounded-lg bg-gray-700"></div>
+                <div class="flex justify-end gap-4 mt-6"><button type="button" id="cancel-modal" class="bg-gray-600 py-2 px-6 rounded-xl">إلغاء</button><button type="submit" class="bg-purple-600 py-2 px-6 rounded-xl">حفظ</button></div>
+            </form>
+        </div>
+    </div>
+    
+    <div id="spiritual-followup-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center z-50 invisible opacity-0">
+        <div class="modal-content bg-gray-800 p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+             <form id="spiritual-followup-form" autocomplete="off">
+                <h2 id="followup-modal-title" class="text-2xl font-bold mb-2 text-center text-yellow-300"></h2>
+                <p id="followup-modal-date" class="text-center text-gray-400 mb-6"></p>
+                <input type="hidden" id="followup-youth-id">
+                <input type="hidden" id="followup-date">
+                
+                <div class="mb-4">
+                    <label class="block mb-2">حالة الحضور:</label>
+                    <select id="followup-status" class="w-full p-2 rounded-lg bg-gray-700">
+                        <option value="present">حاضر</option>
+                        <option value="absent">غائب</option>
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2">المتابعة الروحية:</label>
+                    <div class="grid grid-cols-2 gap-2 p-3 bg-gray-900/50 rounded-lg">
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="meeting"> اجتماع</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="mass"> قداس</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="communion"> تناول</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="confession"> اعتراف</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="bible"> كتاب مقدس</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" data-activity="visit"> زيارة</label>
+                    </div>
+                </div>
+
+                <div class="mb-6">
+                    <label for="followup-note" class="block mb-2">ملاحظات اليوم:</label>
+                    <textarea id="followup-note" rows="3" class="w-full p-2 rounded-lg bg-gray-700"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-4 mt-6">
+                    <button type="button" id="cancel-followup-modal" class="bg-gray-600 py-2 px-6 rounded-xl">إلغاء</button>
+                    <button type="submit" class="bg-purple-600 py-2 px-6 rounded-xl">حفظ المتابعة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="list-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center z-50 invisible opacity-0"><div class="modal-content bg-gray-800 p-6 rounded-2xl w-full max-w-md max-h-[90vh]"><div class="flex justify-between items-center mb-4"><h2 id="list-modal-title" class="text-xl font-bold"></h2><button id="list-modal-close" class="text-2xl">&times;</button></div><ul id="list-modal-content" class="space-y-2 overflow-y-auto max-h-[70vh]"></ul></div></div>
+    <div id="confirm-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center z-50 invisible opacity-0"><div class="modal-content bg-gray-800 p-8 rounded-2xl w-full max-w-sm text-center"><h2 class="text-xl font-bold mb-4 text-yellow-400">تأكيد</h2><p id="confirm-modal-message" class="mb-6"></p><div class="flex justify-center gap-4"><button id="confirm-modal-cancel" class="bg-gray-600 py-2 px-6 rounded-xl">إلغاء</button><button id="confirm-modal-confirm" class="bg-red-600 py-2 px-6 rounded-xl">تأكيد</button></div></div></div>
+    <div id="toast" class="fixed bottom-5 right-5 bg-green-500 py-2 px-5 rounded-lg shadow-xl opacity-0 translate-y-10 transition-all"><p id="toast-message"></p></div>
+    
+    <script>
+        // --- LOCAL STORAGE DATA MANAGEMENT ---
+        const YOUTH_KEY = 'youth_app_data_youth';
+        const ATTENDANCE_KEY = 'youth_app_data_attendance';
+
+        let youthCache = JSON.parse(localStorage.getItem(YOUTH_KEY)) || {};
+        let attendanceCache = JSON.parse(localStorage.getItem(ATTENDANCE_KEY)) || {};
+
+        function saveYouthData() {
+            localStorage.setItem(YOUTH_KEY, JSON.stringify(youthCache));
+        }
+        function saveAttendanceData() {
+            localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(attendanceCache));
+        }
+        
+        // --- GLOBAL VARS & DOM ELEMENTS ---
+        let filteredYouth = [];
+        let reportData = [];
+        let codeReader = null;
+        let confirmCallback = null;
+        const sections = { manageYouth: document.getElementById('manage-youth-section'), recordAttendance: document.getElementById('record-attendance-section'), birthdays: document.getElementById('birthdays-section'), memberDetails: document.getElementById('member-details-section'), reports: document.getElementById('reports-section'), fullList: document.getElementById('full-list-section') };
+        const tabs = { manageYouth: document.getElementById('tab-manage-youth'), recordAttendance: document.getElementById('tab-record-attendance'), birthdays: document.getElementById('tab-birthdays'), reports: document.getElementById('tab-reports'), fullList: document.getElementById('tab-full-list') };
+        
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            setupEventListeners();
+            loadAllData();
+            showSection('manageYouth');
+            document.getElementById('loading-screen').style.display = 'none';
+        });
+
+        function loadAllData() {
+            updateGroupFilters();
+            filterAndRenderYouthList();
+            renderBirthdaysList();
+            document.getElementById('attendance-date-picker').valueAsDate = new Date();
+            renderAttendanceList(document.getElementById('attendance-date-picker').value);
+            renderFullYouthList();
+            updateStats();
+        }
+
+        // --- UI & SECTION MANAGEMENT ---
+        function showSection(sectionKey) {
+            if (codeReader && typeof codeReader.reset === 'function') {
+                try { codeReader.reset(); } catch(e) { console.warn("QR scanner reset error", e); }
+            }
+            Object.values(sections).forEach(s => s.classList.add('hidden'));
+            Object.values(tabs).forEach(t => t.classList.remove('active-tab'));
+            sections[sectionKey]?.classList.remove('hidden');
+            tabs[sectionKey]?.classList.add('active-tab');
+            if (sectionKey === 'recordAttendance') {
+                document.getElementById('manual-attendance-view').classList.remove('hidden');
+                document.getElementById('qr-scanner-view').classList.add('hidden');
+            }
+        }
+        
+        function setupEventListeners() {
+            Object.keys(tabs).forEach(key => tabs[key].addEventListener('click', () => showSection(key)));
+            document.getElementById('add-youth-button').addEventListener('click', () => showYouthModal());
+            document.getElementById('search-youth-input').addEventListener('input', filterAndRenderYouthList);
+            document.getElementById('group-filter-manage').addEventListener('input', filterAndRenderYouthList);
+            document.getElementById('show-visited-button').addEventListener('click', showVisitedList);
+            document.getElementById('show-unvisited-button').addEventListener('click', showUnvisitedList);
+            document.getElementById('attendance-date-picker').addEventListener('change', (e) => renderAttendanceList(e.target.value));
+            document.getElementById('group-filter-attendance').addEventListener('input', () => renderAttendanceList(document.getElementById('attendance-date-picker').value));
+            document.getElementById('toggle-list-view').addEventListener('click', () => {
+                document.getElementById('manual-attendance-view').classList.remove('hidden');
+                document.getElementById('qr-scanner-view').classList.add('hidden');
+                if (codeReader && typeof codeReader.reset === 'function') { try { codeReader.reset(); } catch(e) {} }
+            });
+            document.getElementById('toggle-scanner-view').addEventListener('click', () => {
+                document.getElementById('manual-attendance-view').classList.add('hidden');
+                document.getElementById('qr-scanner-view').classList.remove('hidden');
+                startQrScanner();
+            });
+            document.getElementById('stop-qr-scanner-button').addEventListener('click', () => {if (codeReader && typeof codeReader.reset === 'function') { try { codeReader.reset(); } catch(e) {} }});
+            document.getElementById('back-to-manage').addEventListener('click', () => showSection('manageYouth'));
+            document.getElementById('generate-report-btn').addEventListener('click', generateReport);
+            document.getElementById('export-csv-btn').addEventListener('click', exportReportToCSV);
+            document.getElementById('whatsapp-reminder-button').addEventListener('click', sendWhatsappReminder);
+            document.getElementById('youth-form').addEventListener('submit', handleYouthFormSubmit);
+            document.getElementById('cancel-modal').addEventListener('click', hideYouthModal);
+            document.getElementById('spiritual-followup-form').addEventListener('submit', handleFollowupFormSubmit);
+            document.getElementById('cancel-followup-modal').addEventListener('click', hideSpiritualFollowupModal);
+            document.getElementById('confirm-modal-cancel').addEventListener('click', hideConfirmModal);
+            document.getElementById('confirm-modal-confirm').addEventListener('click', () => { confirmCallback?.(); hideConfirmModal(); });
+            document.getElementById('list-modal-close').addEventListener('click', () => document.getElementById('list-modal').classList.add('invisible', 'opacity-0'));
+            document.getElementById('export-data-btn').addEventListener('click', exportData);
+            document.getElementById('import-data-btn').addEventListener('click', () => document.getElementById('import-data-file').click());
+            document.getElementById('import-data-file').addEventListener('change', importData);
+        }
+        
+        // --- YOUTH MANAGEMENT ---
+        function filterAndRenderYouthList() {
+            const searchTerm = document.getElementById('search-youth-input').value.toLowerCase();
+            const selectedGroup = document.getElementById('group-filter-manage').value;
+            filteredYouth = Object.values(youthCache).filter(y => y.name.toLowerCase().includes(searchTerm) && (selectedGroup === 'all' || y.group === selectedGroup));
+            renderYouthListDOM();
+        }
+
+        function renderYouthListDOM() {
+            const listEl = document.getElementById('youth-list');
+            listEl.innerHTML = filteredYouth.length === 0 ? `<li class="text-center text-gray-500 p-4">لا توجد نتائج.</li>` : filteredYouth.map(y => `
+                <li class="p-3 flex items-center justify-between hover:bg-gray-700/50 transition-colors">
+                    <div class="flex items-center gap-4 flex-grow details-btn cursor-pointer" data-id="${y.id}">
+                        <img src="${y.imageUrl || 'https://placehold.co/40x40/4a5568/ffffff?text=??'}" class="w-10 h-10 rounded-full object-cover pointer-events-none">
+                        <div class="pointer-events-none">
+                            <span class="font-semibold text-lg text-white">${y.name}</span>
+                            <span class="block text-sm text-gray-400">${y.group || 'بلا مجموعة'}</span>
+                        </div>
+                    </div>
+                    <div class="space-x-2 space-x-reverse">
+                        <button data-id="${y.id}" class="edit-btn text-yellow-400 h-8 w-8 hover:text-yellow-300"><i class="fas fa-edit"></i></button>
+                        <button data-id="${y.id}" class="delete-btn text-red-400 h-8 w-8 hover:text-red-300"><i class="fas fa-trash"></i></button>
+                    </div>
+                </li>`).join('');
+            listEl.querySelectorAll('.details-btn').forEach(b => b.addEventListener('click', e => showMemberDetails(e.currentTarget.dataset.id)));
+            listEl.querySelectorAll('.edit-btn').forEach(b => b.addEventListener('click', e => handleEditYouth(e.currentTarget.dataset.id)));
+            listEl.querySelectorAll('.delete-btn').forEach(b => b.addEventListener('click', e => handleDeleteYouth(e.currentTarget.dataset.id)));
+        }
+
+        async function handleYouthFormSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('youth-id').value;
+            const imageFile = document.getElementById('youth-image').files[0];
+            let imageUrl = youthCache[id]?.imageUrl || null;
+            if (imageFile) {
+                imageUrl = await new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => resolve(null);
+                    reader.readAsDataURL(imageFile);
+                });
+            }
+            const youthData = { 
+                name: document.getElementById('youth-name').value, group: document.getElementById('youth-group').value, birthday: document.getElementById('youth-birthday').value, address: document.getElementById('youth-address').value, phone: document.getElementById('youth-phone').value,
+                talents: document.getElementById('youth-talents').value, problems: document.getElementById('youth-problems').value, imageUrl
+            };
+            if (id) { 
+                youthCache[id] = { ...youthCache[id], ...youthData };
+                showToast("تم تحديث البيانات!");
+            } else { 
+                const newId = generateId();
+                youthCache[newId] = { id: newId, ...youthData, createdAt: new Date().toISOString() };
+                showToast("تم إضافة الشاب!");
+            }
+            saveYouthData();
+            loadAllData();
+            hideYouthModal();
+        }
+
+        function handleEditYouth(id) { const youth = youthCache[id]; if(youth) showYouthModal(youth); }
+        async function handleDeleteYouth(id) {
+            const confirmed = await showConfirmModal('هل أنت متأكد من حذف الشاب وكل سجلاته؟');
+            if(confirmed) {
+                delete youthCache[id];
+                saveYouthData();
+                loadAllData();
+                showToast("تم حذف الشاب.");
+                showSection('manageYouth');
+            }
+        }
+        
+        function showYouthModal(youth = null) {
+            document.getElementById('youth-form').reset();
+            document.getElementById('modal-title').textContent = youth ? "تعديل بيانات" : "إضافة شاب";
+            if (youth) {
+                Object.keys(youth).forEach(key => { const el = document.getElementById(`youth-${key}`); if(el) el.value = youth[key]; });
+                document.getElementById('youth-id').value = youth.id;
+            } else {
+                 document.getElementById('youth-id').value = '';
+            }
+            document.getElementById('youth-modal').classList.remove('invisible', 'opacity-0');
+        }
+        function hideYouthModal() { document.getElementById('youth-modal').classList.add('invisible', 'opacity-0'); }
+        
+        // --- ATTENDANCE & FOLLOWUP MANAGEMENT ---
+        function renderAttendanceList(dateString) {
+            if (!dateString) return;
+            const group = document.getElementById('group-filter-attendance').value;
+            const listEl = document.getElementById('attendance-list');
+            const youthToDisplay = Object.values(youthCache).filter(y => group === 'all' || y.group === group);
+            const attendanceDoc = attendanceCache[dateString] || {};
+            const records = attendanceDoc.records || {};
+            const presentCount = Object.values(records).filter(r => r.status === 'present' && youthToDisplay.some(y => y.id === r.youthId)).length;
+            document.getElementById('attendance-summary').textContent = `الحضور: ${presentCount} / ${youthToDisplay.length}`;
+            
+            listEl.innerHTML = youthToDisplay.length === 0 ? `<li class="text-center p-4">لا يوجد شباب.</li>` : youthToDisplay.map(y => {
+                const record = Object.values(records).find(r => r.youthId === y.id);
+                let statusIndicator = '';
+                if (record) {
+                    statusIndicator = record.status === 'present' 
+                        ? '<span class="text-xs text-green-400 ml-2">حاضر</span>'
+                        : '<span class="text-xs text-red-400 ml-2">غائب</span>';
+                }
+                return `<li class="bg-gray-700 p-3 rounded-lg flex justify-between items-center">
+                    <div>
+                        <span class="font-semibold">${y.name}</span>
+                        ${statusIndicator}
+                    </div>
+                    <button data-id="${y.id}" class="followup-btn bg-blue-600 px-4 py-1 rounded">متابعة</button>
+                </li>`;
+            }).join('');
+            listEl.querySelectorAll('.followup-btn').forEach(b => b.addEventListener('click', e => showSpiritualFollowupModal(e.currentTarget.dataset.id, dateString)));
+        }
+        
+        function showSpiritualFollowupModal(youthId, dateString) {
+            const youth = youthCache[youthId];
+            if (!youth) return;
+            const modal = document.getElementById('spiritual-followup-modal');
+            const form = document.getElementById('spiritual-followup-form');
+            form.reset();
+
+            document.getElementById('followup-modal-title').textContent = youth.name;
+            document.getElementById('followup-modal-date').textContent = dateString;
+            document.getElementById('followup-youth-id').value = youthId;
+            document.getElementById('followup-date').value = dateString;
+            
+            const attendanceDoc = attendanceCache[dateString] || {};
+            const record = Object.values(attendanceDoc.records || {}).find(r => r.youthId === youthId);
+
+            if (record) {
+                document.getElementById('followup-status').value = record.status || 'absent';
+                document.getElementById('followup-note').value = record.note || '';
+                form.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                    cb.checked = record.activities?.[cb.dataset.activity] || false;
+                });
+            } else {
+                document.getElementById('followup-status').value = 'present';
+            }
+
+            modal.classList.remove('invisible', 'opacity-0');
+        }
+
+        function hideSpiritualFollowupModal() {
+            document.getElementById('spiritual-followup-modal').classList.add('invisible', 'opacity-0');
+        }
+
+        function handleFollowupFormSubmit(e) {
+            e.preventDefault();
+            const youthId = document.getElementById('followup-youth-id').value;
+            const dateString = document.getElementById('followup-date').value;
+            const status = document.getElementById('followup-status').value;
+            const note = document.getElementById('followup-note').value;
+            const activities = {};
+            document.getElementById('spiritual-followup-form').querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                activities[cb.dataset.activity] = cb.checked;
+            });
+            
+            if (!attendanceCache[dateString]) {
+                attendanceCache[dateString] = { records: {} };
+            }
+            const records = attendanceCache[dateString].records;
+            let recordKey = Object.keys(records).find(k => records[k].youthId === youthId);
+            if (!recordKey) {
+                recordKey = `rec_${generateId()}`;
+            }
+            records[recordKey] = { youthId, status, activities, note };
+
+            saveAttendanceData();
+            renderAttendanceList(dateString);
+            updateStats();
+            showToast(`تم حفظ المتابعة لـ ${youthCache[youthId]?.name}`);
+            hideSpiritualFollowupModal();
+        }
+        
+        // --- FULL LIST & DETAILS ---
+        function renderFullYouthList() {
+            const container = document.getElementById('full-youth-list-container');
+            if (!container) return;
+            const allYouth = Object.values(youthCache);
+            container.innerHTML = allYouth.length === 0 ? `<p class="text-center p-4">لا يوجد شباب.</p>` : allYouth.map(youth => `
+                <div class="bg-gray-700 p-4 rounded-lg shadow-md">
+                    <h3 class="text-xl font-bold text-yellow-400 mb-2">${youth.name}</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                        <p><strong class="text-gray-400">الهاتف:</strong> ${youth.phone || 'غير مسجل'}</p>
+                        <p><strong class="text-gray-400">العنوان:</strong> ${youth.address || 'غير مسجل'}</p>
+                        <p class="md:col-span-2"><strong class="text-gray-400">المواهب:</strong> ${youth.talents || 'لا يوجد'}</p>
+                        <p class="md:col-span-2"><strong class="text-gray-400">المشاكل:</strong> ${youth.problems || 'لا يوجد'}</p>
+                    </div>
+                </div>`).join('');
+        }
+
+        function showMemberDetails(id) {
+            showSection('memberDetails');
+            const member = youthCache[id];
+            if (!member) return;
+            
+            const setText = (elId, txt) => {document.getElementById(elId).textContent = txt || 'غير متوفر'};
+            setText('member-details-name', member.name);
+            setText('member-details-group', member.group);
+            setText('member-details-address', member.address);
+            setText('member-details-birthday', member.birthday);
+            setText('member-details-phone', member.phone);
+            setText('member-details-talents', member.talents);
+            setText('member-details-problems', member.problems);
+            document.getElementById('member-image').src = member.imageUrl || 'https://placehold.co/100x100/3d3d3d/ffffff?text=شعار';
+            
+            const barcodeEl = document.getElementById('member-barcode'); barcodeEl.innerHTML = '';
+            try { JsBarcode(barcodeEl, member.id, { format: "CODE128", displayValue: false, height:50, width:2, margin:10 }); } catch (e) {}
+
+            renderStats(id);
+            const historyList = document.getElementById('member-attendance-history');
+            historyList.innerHTML = '';
+            
+            const history = Object.keys(attendanceCache).map(date => {
+                const records = attendanceCache[date].records || {};
+                const record = Object.values(records).find(r => r.youthId === id);
+                return record ? { date, record } : null;
+            }).filter(h => h).sort((a,b) => b.date.localeCompare(a.date));
+
+            historyList.innerHTML = history.length === 0 ? `<li>لا يوجد سجل.</li>` : history.map(h => {
+                 const activitiesList = h.record.activities ? Object.entries(h.record.activities).filter(([_,v])=>v).map(([k,_])=>k) : [];
+                 const activitiesText = activitiesList.length > 0 ? activitiesList.join(', ') : 'لا توجد أنشطة';
+                 return `<li class="bg-gray-600 p-3 rounded-lg">
+                    <div class="flex justify-between items-center mb-2">
+                         <span class="font-bold">${h.date}</span>
+                         <span class="${h.record.status === 'present' ? 'text-green-400' : 'text-red-400'}">${h.record.status === 'present' ? 'حاضر' : 'غائب'}</span>
+                    </div>
+                    ${h.record.note ? `<p class="text-sm text-gray-300 mb-1"><b>ملاحظة:</b> ${h.record.note}</p>`:''}
+                    <p class="text-xs text-purple-300"><b>أنشطة:</b> ${activitiesText}</p>
+                 </li>`
+            }).join('');
+        }
+
+        // --- OTHER RENDERERS & UTILS ---
+        function renderBirthdaysList() {
+            const listEl = document.getElementById('birthdays-list'), currentMonth = new Date().getMonth();
+            const birthdays = Object.values(youthCache).filter(y => y.birthday && new Date(y.birthday).getMonth() === currentMonth).sort((a,b) => new Date(a.birthday).getDate() - new Date(b.birthday).getDate());
+            listEl.innerHTML = birthdays.length === 0 ? `<li class="text-center p-4">لا أعياد ميلاد هذا الشهر.</li>` : birthdays.map(y => {
+                const msg = encodeURIComponent(`🎉 عيد ميلاد سعيد يا ${y.name}!`);
+                return `<li class="bg-gray-700 p-4 rounded-lg flex justify-between items-center"><div class="flex items-center gap-4"><img src="${y.imageUrl || 'https://placehold.co/60x60'}" class="w-12 h-12 rounded-full"><p class="font-bold">${y.name}<br><span class="text-sm text-gray-400">${new Date(y.birthday).toLocaleDateString('ar-EG')}</span></p></div><a href="https://wa.me/${y.phone}?text=${msg}" target="_blank" class="bg-green-500 px-3 py-1 rounded">تهنئة</a></li>`
+            }).join('');
+        }
+        
+        function renderStats(id) {
+            const grid = document.getElementById('stats-grid');
+            const activities = ['meeting', 'mass', 'communion', 'confession', 'bible', 'visit'];
+            const labels = {'meeting':'اجتماع', 'mass':'قداس', 'communion':'تناول', 'confession':'اعتراف', 'bible':'كتاب مقدس', 'visit':'زيارة'};
+            
+            let activityCounts = {};
+            activities.forEach(act => activityCounts[act] = 0);
+
+            let totalMeetingsAttended = 0;
+
+            Object.values(attendanceCache).forEach(day => {
+                const records = day.records || {};
+                const record = Object.values(records).find(r => r.youthId === id);
+                if (record) {
+                    if(record.status === 'present') totalMeetingsAttended++;
+                    activities.forEach(act => {
+                        if (record.activities?.[act]) {
+                            activityCounts[act]++;
+                        }
+                    });
+                }
+            });
+            
+            activityCounts['meeting'] = totalMeetingsAttended;
+
+            grid.innerHTML = activities.map(act => {
+                const count = activityCounts[act];
+                const percentage = totalMeetingsAttended > 0 ? (count / totalMeetingsAttended * 100).toFixed(0) : 0;
+                return `<div class="text-center p-2 rounded-lg bg-gray-600">
+                            <p class="text-gray-400 text-sm">${labels[act]}</p>
+                            <p class="text-2xl font-bold text-yellow-300">${percentage}%</p>
+                            <p class="text-sm text-gray-500">(${count} مرة)</p>
+                        </div>`;
+            }).join('');
+        }
+        
+        function showVisitedList() {
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            const visitedIds = new Set();
+
+            Object.keys(attendanceCache).forEach(date => {
+                const dayDate = new Date(date);
+                if (dayDate >= thirtyDaysAgo) {
+                    const records = attendanceCache[date].records || {};
+                    Object.values(records).forEach(rec => {
+                        if (rec.activities?.visit) {
+                            visitedIds.add(rec.youthId);
+                        }
+                    });
+                }
+            });
+
+            const visitedYouth = Object.values(youthCache).filter(y => visitedIds.has(y.id));
+            showListModal("الشباب الذين تمت زيارتهم (آخر 30 يومًا)", visitedYouth);
+        }
+
+        function showUnvisitedList() {
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            const visitedIds = new Set();
+
+            Object.keys(attendanceCache).forEach(date => {
+                 const dayDate = new Date(date);
+                 if (dayDate >= thirtyDaysAgo) {
+                    const records = attendanceCache[date].records || {};
+                    Object.values(records).forEach(rec => {
+                        if (rec.activities?.visit) {
+                            visitedIds.add(rec.youthId);
+                        }
+                    });
+                }
+            });
+
+            const unvisitedYouth = Object.values(youthCache).filter(y => !visitedIds.has(y.id));
+            showListModal("الشباب الذين لم تتم زيارتهم (آخر 30 يومًا)", unvisitedYouth);
+        }
+
+        function showListModal(title, youthArray) {
+            const modal = document.getElementById('list-modal');
+            document.getElementById('list-modal-title').textContent = title;
+            const contentEl = document.getElementById('list-modal-content');
+            contentEl.innerHTML = youthArray.length === 0 
+                ? `<li class="text-gray-400 text-center p-4">لا يوجد شباب.</li>` 
+                : youthArray.map(y => `<li class="bg-gray-700 p-2 rounded">${y.name}</li>`).join('');
+            modal.classList.remove('invisible', 'opacity-0');
+        }
+
+        function updateStats() {
+            document.getElementById('stats-total-youth').textContent = Object.keys(youthCache).length;
+            const todayStr = new Date().toISOString().split('T')[0];
+            const todayAttendance = attendanceCache[todayStr] || {};
+            const presentTodayCount = Object.values(todayAttendance.records || {}).filter(r => r.status === 'present').length;
+            document.getElementById('stats-present-today').textContent = presentTodayCount;
+            const currentMonth = new Date().getMonth();
+            document.getElementById('stats-upcoming-birthdays').textContent = Object.values(youthCache).filter(y => y.birthday && new Date(y.birthday).getMonth() === currentMonth).length;
+        }
+
+        function updateGroupFilters() {
+            const groups = [...new Set(Object.values(youthCache).map(y => y.group).filter(Boolean))];
+            [document.getElementById('group-filter-manage'), document.getElementById('group-filter-attendance')].forEach(select => {
+                const currentVal = select.value;
+                select.innerHTML = '<option value="all">كل المجموعات</option>';
+                groups.forEach(g => select.innerHTML += `<option value="${g}">${g}</option>`);
+                select.value = currentVal;
+            });
+        }
+        
+        function startQrScanner() {
+            const resultEl = document.getElementById('qr-status');
+            resultEl.textContent = 'جارِ تشغيل الكاميرا...';
+            codeReader = new ZXing.BrowserQRCodeReader();
+            codeReader.getVideoInputDevices().then(devices => {
+                if (devices.length > 0) {
+                    resultEl.textContent = 'ضع الباركود أمام الكاميرا';
+                    document.getElementById('stop-qr-scanner-button').classList.remove('hidden');
+                    codeReader.decodeFromVideoDevice(devices[0].deviceId, 'qr-video', (result, err) => {
+                        if (result) {
+                            const youthId = result.getText();
+                            const youth = youthCache[youthId];
+                            if (youth) {
+                                const dateString = new Date().toISOString().split('T')[0];
+                                showSpiritualFollowupModal(youthId, dateString);
+                                resultEl.textContent = `تم التعرف على: ${youth.name}`;
+                            } else { 
+                                resultEl.textContent = 'رمز غير معروف!'; 
+                            }
+                        }
+                    });
+                } else { resultEl.textContent = "لا توجد كاميرا."; }
+            }).catch(err => { resultEl.textContent = "خطأ في تشغيل الكاميرا."; });
+        }
+
+        function sendWhatsappReminder() {
+            const message = encodeURIComponent(`🎉 تذكير بميعاد الاجتماع الأسبوعي!\nيوم الخميس القادم الساعة 6:30 مساءً.\nفي انتظاركم جميعاً.`);
+            window.open(`https://wa.me/?text=${message}`, '_blank');
+        }
+
+        function generateReport() {
+            const startDate = document.getElementById('report-start-date').value;
+            const endDate = document.getElementById('report-end-date').value;
+            if (!startDate || !endDate) { showToast("الرجاء تحديد فترة زمنية.", false); return; }
+            
+            const allYouth = Object.values(youthCache);
+            reportData = allYouth.map(youth => {
+                let attendedCount = 0;
+                let totalMeetingsInRange = 0;
+                Object.keys(attendanceCache).forEach(date => {
+                    if(date >= startDate && date <= endDate) {
+                        totalMeetingsInRange++;
+                        const dayRecords = attendanceCache[date].records || {};
+                        const record = Object.values(dayRecords).find(r => r.youthId === youth.id && r.status === 'present');
+                        if (record) attendedCount++;
+                    }
+                });
+                const percentage = totalMeetingsInRange > 0 ? ((attendedCount / totalMeetingsInRange) * 100).toFixed(1) : 0;
+                return { name: youth.name, group: youth.group || '-', attended: attendedCount, total: totalMeetingsInRange, percentage: `${percentage}%` };
+            });
+
+            const resultsEl = document.getElementById('report-results');
+            resultsEl.innerHTML = `<table class="w-full text-center bg-gray-700 rounded-lg"><thead><tr class="border-b border-gray-600"><th class="p-3">الاسم</th><th>المجموعة</th><th>حضور</th><th>إجمالي</th><th>نسبة</th></tr></thead>
+                <tbody>${reportData.map(r => `<tr><td class="p-2">${r.name}</td><td>${r.group}</td><td>${r.attended}</td><td>${r.total}</td><td class="font-bold text-green-400">${r.percentage}</td></tr>`).join('')}</tbody></table>`;
+
+            document.getElementById('export-csv-btn').classList.remove('hidden');
+        }
+
+        function exportReportToCSV() {
+            if (reportData.length === 0) {
+                showToast("لا توجد بيانات لتصديرها.", false);
+                return;
+            }
+            const headers = "الاسم,المجموعة,عدد مرات الحضور,إجمالي الاجتماعات,نسبة الحضور";
+            const csvRows = [
+                headers,
+                ...reportData.map(r => `"${r.name}","${r.group || '-'}",${r.attended},${r.total},"${r.percentage}"`)
+            ];
+            const csvString = csvRows.join('\r\n');
+            
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]); // UTF-8 BOM
+            const blob = new Blob([bom, csvString], { type: 'text/csv;charset=utf-8;' });
+
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "attendance_report.csv");
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportData() {
+            showToast("جاري تجهيز البيانات للتصدير...");
+            const dataToExport = {
+                youth: youthCache,
+                attendance: attendanceCache,
+            };
+            const dataStr = JSON.stringify(dataToExport, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `data-export-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast("تم تصدير البيانات بنجاح!");
+        }
+
+        async function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const confirmed = await showConfirmModal("سيتم حذف كل البيانات الحالية واستبدالها. هل أنت متأكد؟");
+            if (!confirmed) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!data.youth || !data.attendance) throw new Error("الملف غير صالح.");
+                    youthCache = data.youth;
+                    attendanceCache = data.attendance;
+                    saveYouthData();
+                    saveAttendanceData();
+                    loadAllData();
+                    showToast("تم استيراد البيانات بنجاح!");
+                } catch(err) { showToast("خطأ في قراءة الملف.", false); }
+            };
+            reader.readAsText(file);
+        }
+
+        function showToast(message, isSuccess = true) {
+            const toast = document.getElementById('toast'), toastMessage = document.getElementById('toast-message');
+            toastMessage.textContent = message;
+            toast.className = `fixed bottom-5 right-5 text-white py-2 px-5 rounded-lg shadow-xl opacity-100 translate-y-0 transition-all ${isSuccess ? 'bg-green-500' : 'bg-red-500'}`;
+            setTimeout(() => toast.className = toast.className.replace('opacity-100', 'opacity-0'), 3000);
+        }
+        function showConfirmModal(message) {
+            return new Promise(resolve => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-modal-message').textContent = message;
+                document.getElementById('confirm-modal-cancel').onclick = () => {
+                    modal.classList.add('invisible', 'opacity-0');
+                    resolve(false);
+                };
+                document.getElementById('confirm-modal-confirm').onclick = () => {
+                    modal.classList.add('invisible', 'opacity-0');
+                    resolve(true);
+                };
+                modal.classList.remove('invisible', 'opacity-0');
+            });
+        }
+        function hideConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('invisible', 'opacity-0'); 
+        }
+        const generateId = () => `id_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(registration => {
+                        console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                    })
+                    .catch(err => {
+                        console.log('ServiceWorker registration failed: ', err);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>
+
